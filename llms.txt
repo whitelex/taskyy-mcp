@@ -1,0 +1,49 @@
+# Taskyy MCP Connector (taskyy-mcp)
+
+> Connect any AI agent or MCP client to a Taskyy contractor account using a scoped Agent API key.
+
+## Quick Connect
+- Package: `taskyy-mcp` (Node.js >= 20, MIT)
+- Default Taskyy API Base: `https://api.taskyy.io`
+- Direct Remote MCP Endpoint (Streamable HTTP): `https://api.taskyy.io/api/mcp`
+- Local stdio MCP Command: `npx -y taskyy-mcp`
+- Required Environment Variable: `TASKYY_API_KEY=taskyy_...`
+- Optional Environment Variables: `TASKYY_API_URL`, `TASKYY_READ_ONLY=true`, `TASKYY_GROUPS=crm,invoices,expenses,website,property,market,mailbox`
+
+## Diagnostic Check
+```bash
+TASKYY_API_KEY=taskyy_... npx -y taskyy-mcp doctor --json
+```
+
+## Standard MCP JSON Config
+```json
+{
+  "mcpServers": {
+    "taskyy": {
+      "command": "npx",
+      "args": ["-y", "taskyy-mcp"],
+      "env": {
+        "TASKYY_API_KEY": "taskyy_your_key_here"
+      }
+    }
+  }
+}
+```
+
+## Direct Remote MCP Auth Headers
+- `X-Taskyy-Api-Key: taskyy_your_key_here`
+- or `Authorization: Bearer taskyy_your_key_here`
+
+## Key Docs in This Repository
+- `README.md`: Full human & client setup guide (10+ MCP clients, scopes, troubleshooting).
+- `AGENTS.md`: Step-by-step self-setup checklist and mandatory guardrails for AI agents.
+- `SKILL.md`: Drop-in Agent Skill file for skill-capable agents.
+
+## Contractor Scopes
+`agent:receptionist`, `agent:project_manager`, `agent:invoice_manager`, `agent:expense_manager`, `agent:mailbox_manager`, `agent:website_read`, `agent:website_manage`, `agent:property_read`, `agent:property_manage`, `agent:market_read`, `agent:market_manage`, `agent:market_consent`, `agent:market_claim`.
+
+## Key Safety Rules
+- Never expose or log `TASKYY_API_KEY`.
+- Verify `mcpEnabled: true` in Taskyy -> Developer Page -> MCP Gateway.
+- Ask the user before executing write tools and pass `confirm: true` when `requireToolConfirmation` is enabled.
+- Call `taskyy_connection_status` to check active scopes and write policy.
