@@ -35,6 +35,7 @@ Use this skill when connecting an AI agent to Taskyy or executing Taskyy CRM, in
 - **Invoices (`agent:invoice_manager`)**:
   - Call `charge_list` before `invoice_create_draft` whenever any line item lacks an explicit price.
   - When updating line items with `invoice_update`, pass the complete replacement `items` array.
+  - Use `invoice_get` to verify the remaining balance before calling `invoice_record_payment` to log full or partial payments.
 - **Expenses (`agent:expense_manager`)**:
   - Call `expense_account_list` first (and `expense_account_create` if no payment accounts exist yet), then run `expense_batch_preview` and review duplicates/tax treatment with the user before calling `expense_batch_create`.
 - **Website Manager (`agent:website_read`, `agent:website_manage`)**:

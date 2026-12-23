@@ -19,6 +19,7 @@ export const TASKYY_WORKFLOWS_MARKDOWN = `# Taskyy MCP Agent Workflows & Guardra
 ## 4. Invoicing (\`agent:invoice_manager\`)
 - Whenever a line item does not include an explicit price, call \`charge_list\` first to look up the contractor's saved rates.
 - Use \`invoice_create_draft\` to create drafts and \`invoice_update\` for edits (passing the complete replacement \`items\` array when modifying line items).
+- Use \`invoice_record_payment\` (after checking balance with \`invoice_get\` and confirming with the user) to record full or partial payments with date and method; Taskyy automatically recalculates status (\`Partially Paid\` / \`Paid\`).
 - Use \`calendar_link_invoice\` (requires both \`agent:project_manager\` and \`agent:invoice_manager\`) to attach an installation event to an invoice.
 
 ## 5. Expenses (\`agent:expense_manager\`)
