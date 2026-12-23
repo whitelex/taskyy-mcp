@@ -7,6 +7,8 @@ export const TASKYY_WORKFLOWS_MARKDOWN = `# Taskyy MCP Agent Workflows & Guardra
 
 ## 2. Clients, Leads & SMS (\`agent:receptionist\`)
 - Search before creating duplicates: run \`client_search\` or \`lead_list\` first.
+- Use \`client_create\` / \`client_update\` to create or update clients before drafting invoices (duplicate email returns \`409 DUPLICATE_CLIENT\` with \`existingClientId\`).
+- \`lead_create\` and \`lead_update\` support pipeline statuses (\`New\`, \`Contacted\`, \`Quoted\`, \`Won\`, \`Lost\`, \`Not Qualified\`) and historical \`createdAt\` timestamps (future dates are rejected).
 - Before sending an SMS with \`sms_send\`, always inspect recent conversation context (\`client_history\` if enabled), check configured business numbers with \`sms_list_numbers\`, draft the message, and wait for user approval before sending.
 
 ## 3. Tasks & Scheduling (\`agent:project_manager\`)
@@ -20,7 +22,7 @@ export const TASKYY_WORKFLOWS_MARKDOWN = `# Taskyy MCP Agent Workflows & Guardra
 - Use \`calendar_link_invoice\` (requires both \`agent:project_manager\` and \`agent:invoice_manager\`) to attach an installation event to an invoice.
 
 ## 5. Expenses (\`agent:expense_manager\`)
-- Call \`expense_account_list\` first to get valid payment account IDs.
+- Call \`expense_account_list\` first to get valid payment account IDs. On a fresh account with no payment accounts yet, create one via \`expense_account_create\` (e.g. \`name: "Business Visa"\`, \`type: "Credit Card"\`) before importing expenses.
 - Run \`expense_batch_preview\` before \`expense_batch_create\`, present uncertain tax treatments or duplicate candidates to the user, and only create rows with stable \`sourceReference\` values after user approval.
 
 ## 6. Website Manager (\`agent:website_read\`, \`agent:website_manage\`)
@@ -146,7 +148,7 @@ export const TASKYY_PROMPTS: PromptTemplate[] = [
             'Help me import expenses into Taskyy safely.',
             args.accountHint ? `Preferred payment account: ${args.accountHint}` : '',
             'Steps:',
-            '1. Call expense_account_list to identify the exact accountId.',
+            '1. Call expense_account_list to identify the exact accountId (or create one with expense_account_create if none exist yet).',
             '2. Call expense_batch_preview with stable sourceReference values for each row.',
             '3. Summarize any errors, duplicate candidates, or rows needing taxTreatment decisions.',
             '4. Wait for my explicit confirmation before calling expense_batch_create with confirm: true.',

@@ -326,6 +326,8 @@ function formatToolError(error: unknown, apiKey: string) {
       error: {
         code: error.code,
         message: redactSecrets(error.message, [apiKey]),
+        ...(error.details !== undefined && error.details !== null ? { details: error.details } : {}),
+        ...(error.retryAfterSeconds !== undefined ? { retryAfterSeconds: error.retryAfterSeconds } : {}),
         ...(error.remediation ? { remediation: error.remediation } : {}),
       },
     };
