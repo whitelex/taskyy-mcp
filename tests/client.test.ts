@@ -58,6 +58,49 @@ describe('config & client', () => {
     assert.equal(capturedHeaders[0]['X-MCP-Client'], 'taskyy-mcp/test');
   });
 
+  it('sends arguments (plus legacy args) on executeTool and parses 429 Retry-After + details', async () => {
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const mockFetch: typeof fetch = async (_url, init) => {
+      capturedBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          code: 'RATE_LIMITED',
+          message: 'Rate limit exceeded for mcp_tool_execute.',
+          details: { window: 'minute', limit: 40, retryAfterSeconds: 18 },
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Rate limit exceeded for mcp_tool_execute.',
+            details: { window: 'minute', limit: 40, retryAfterSeconds: 18 },
+          },
+        }),
+        { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '18' } }
+      );
+    };
+
+    const client = new TaskyyClient({
+      apiUrl: 'https://api.taskyy.io',
+      apiKey: 'taskyy_secret_key_value_123456',
+      fetchImpl: mockFetch,
+    });
+
+    await assert.rejects(
+      () => client.executeTool('client.create', { name: 'Acme', confirm: true }),
+      (err: unknown) => {
+        assert.ok(err instanceof TaskyyApiError);
+        assert.equal(err.statusCode, 429);
+        assert.equal(err.code, 'RATE_LIMITED');
+        assert.equal(err.retryAfterSeconds, 18);
+        assert.deepEqual(err.details, { window: 'minute', limit: 40, retryAfterSeconds: 18 });
+        assert.match(err.remediation || '', /Wait 18s/);
+        return true;
+      }
+    );
+
+    assert.deepEqual(capturedBodies[0].arguments, { name: 'Acme', confirm: true });
+    assert.deepEqual(capturedBodies[0].args, { name: 'Acme', confirm: true });
+  });
+
   it('retries GET /api/mcp/tools once on 503 but never retries POST executeTool', async () => {
     let getCalls = 0;
     let postCalls = 0;

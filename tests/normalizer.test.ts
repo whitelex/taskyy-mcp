@@ -69,10 +69,15 @@ describe('normalizer', () => {
 
   it('classifies tools into expected groups', () => {
     assert.equal(classifyToolGroup('task.create'), 'crm');
+    assert.equal(classifyToolGroup('client.create'), 'crm');
+    assert.equal(classifyToolGroup('client.update'), 'crm');
     assert.equal(classifyToolGroup('client.history'), 'crm');
+    assert.equal(classifyToolGroup('lead.update'), 'crm');
     assert.equal(classifyToolGroup('invoice.create_draft'), 'invoices');
     assert.equal(classifyToolGroup('charge.list'), 'invoices');
     assert.equal(classifyToolGroup('expense.list'), 'expenses');
+    assert.equal(classifyToolGroup('expense_account.list'), 'expenses');
+    assert.equal(classifyToolGroup('expense_account.create'), 'expenses');
     assert.equal(classifyToolGroup('website.get'), 'website');
     assert.equal(classifyToolGroup('property_manager.records.list'), 'property');
     assert.equal(classifyToolGroup('lead_market.list'), 'market');

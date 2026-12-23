@@ -246,10 +246,10 @@ Taskyy enforces least-privilege access via Agent API key scopes. Only tools perm
 
 | Scope | Group | Capabilities |
 | --- | --- | --- |
-| `agent:receptionist` | `crm` | Search/read clients (`client_search`, `client_get`, `client_history`), list/create leads (`lead_list`, `lead_create`), list business SMS numbers (`sms_list_numbers`), send SMS (`sms_send`) |
+| `agent:receptionist` | `crm` | Search/create/update clients (`client_search`, `client_create`, `client_update`, `client_get`, `client_history`), list/create/update leads (`lead_list`, `lead_create`, `lead_update`), list business SMS numbers (`sms_list_numbers`), send SMS (`sms_send`) |
 | `agent:project_manager` | `crm` | List/create/update/delete tasks (`task_list`, `task_create`, `task_update`, `task_delete`), list/add task notes (`task_list_notes`, `task_add_note`), list/create/update/delete calendar events (`calendar_list`, `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`), list team users (`user_list`) |
-| `agent:invoice_manager` | `invoices` | List saved charges (`charge_list`), list/read/draft/update invoices (`invoice_list`, `invoice_get`, `invoice_create_draft`, `invoice_update`, `invoice_update_status`), link installation event to invoice (`calendar_link_invoice`, also requires `agent:project_manager`) |
-| `agent:expense_manager` | `expenses` | List expense accounts (`expense_account_list`), list/update expenses (`expense_list`, `expense_update`), preview and create reviewed expense batches (`expense_batch_preview`, `expense_batch_create`) |
+| `agent:invoice_manager` | `invoices` | List saved charges (`charge_list`), list/read/draft/update invoices (`invoice_list`, `invoice_get`, `invoice_create_draft`, `invoice_update`, `invoice_update_status`), record full/partial invoice payments (`invoice_record_payment`), link installation event to invoice (`calendar_link_invoice`, also requires `agent:project_manager`) |
+| `agent:expense_manager` | `expenses` | List/create expense payment accounts (`expense_account_list`, `expense_account_create`), list/update expenses (`expense_list`, `expense_update`), preview and create reviewed expense batches (`expense_batch_preview`, `expense_batch_create`) |
 | `agent:mailbox_manager` | `mailbox` | List AI mailbox events (`mailbox_list_events`), mark events processed or skipped (`mailbox_mark_processed`, `mailbox_mark_skipped`) |
 | `agent:website_read` | `website` | Read site content & version (`website_get`), browse/describe templates (`website_templates_list`, `website_templates_describe`), validate changes (`website_validate`), list assets/map pins/visitor stats (`website_assets_list`, `website_map_locations_list`, `website_stats_get`) |
 | `agent:website_manage` | `website` | Includes `agent:website_read` + apply templates, update public site, prepare/complete/delete image uploads, update map pin visibility |
@@ -298,15 +298,17 @@ Example read-only setup for safe exploration:
 
 ---
 
-## Write Safety & Confirmation Model
+## Write Safety, Execute Request Shape & Rate Limits
 
 Taskyy enforces defense-in-depth server-side controls on every MCP tool call:
 
 1. **Account MCP kill-switch**: Must be turned on in **Developer Page → MCP Gateway**.
 2. **Write tool toggle**: Write tools are blocked unless **Allow write tools** is enabled.
-3. **Explicit confirmation (`confirm: true`)**: When **Require confirmation for writes** is enabled (default), write calls require `confirm: true` in their arguments. Agents should summarize the proposed change to the user first and pass `confirm: true` only after explicit approval.
+3. **Explicit confirmation (`confirm: true`)**: When **Require confirmation for writes** is enabled (default), write calls require `"confirm": true` inside `"arguments"` (for HTTP callers using `POST /api/mcp/execute`, send `{"toolName": "...", "arguments": {..., "confirm": true}}`; legacy `"args"` is also accepted). Agents should summarize the proposed change to the user first and pass `confirm: true` only after explicit approval.
 4. **Scoped API keys**: Every tool checks its required scope(s) on every request.
 5. **Audit log**: Every call (tool name, client identifier, status code, duration, timestamp) is logged under **Developer Page → Recent MCP Activity**.
+6. **Rate limits**: Per-account limits apply separately to tool execution (`POST /api/mcp/execute`: **40/min, 600/hour, 3,000/day**) and read-only discovery (`GET /api/mcp/tools`, `GET /api/mcp/manifest`: **120/min, 1,800/hour, 10,000/day**, separate from the execution budget). Exceeding a limit returns HTTP `429` with a `Retry-After` header (seconds) and error code `RATE_LIMITED`.
+7. **Consistent error shape**: Execute failures return `{ code, message, details }` (and `error: { code, message, details }`).
 
 ---
 
@@ -318,9 +320,10 @@ Taskyy enforces defense-in-depth server-side controls on every MCP tool call:
 | `MCP_DISABLED` | MCP Gateway toggle is off | Open **Developer Page → MCP Gateway**, enable MCP gateway, and click **Save MCP Settings** |
 | `MISSING_SCOPE` | API key lacks the required scope | Create a key with the required scope in **Developer Page → Agent API Access** and update `TASKYY_API_KEY` |
 | `WRITE_TOOLS_DISABLED` | Account write policy is read-only | Enable **Allow write tools** in **Developer Page → MCP Gateway** |
-| `CONFIRMATION_REQUIRED` | Write tool called without `confirm: true` | Confirm the action with the user, then retry with `"confirm": true` |
+| `CONFIRMATION_REQUIRED` | Write tool called without `confirm: true` in `arguments` | Confirm the action with the user, then retry with `"confirm": true` inside `"arguments"` (legacy `"args"` also accepted) |
+| `DUPLICATE_CLIENT` (`409`) | Client email already exists on this account | Inspect `details.existingClientId` and reuse or update that client with `client_update` |
 | `VERSION_CONFLICT` | Website or Property Manager record was modified concurrently | Re-read the record (`website_get` / `property_manager_records_get`), merge changes, and retry with the new version |
-| `RATE_LIMITED` (`429`) | Exceeded MCP execution rate limits | Pause briefly before retrying |
+| `RATE_LIMITED` (`429`) | Exceeded MCP execution (40/min) or discovery (120/min) rate limits | Respect the `Retry-After` header (`details.retryAfterSeconds`) before retrying |
 
 ---
 

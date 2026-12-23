@@ -24,15 +24,21 @@ export interface TaskyyToolsResponse {
   policy: TaskyyMcpPolicy;
   grantedScopes: string[];
   keyPrefix: string;
+  requestFormat?: Record<string, unknown>;
+  rateLimits?: Record<string, unknown>;
 }
 
 export interface TaskyyExecuteResponse {
   ok: boolean;
   tool: string;
   result?: unknown;
+  code?: string;
+  message?: string;
+  details?: unknown;
   error?: {
     code?: string;
     message?: string;
+    details?: unknown;
   };
 }
 
@@ -40,13 +46,23 @@ export class TaskyyApiError extends Error {
   readonly statusCode: number;
   readonly code: string;
   readonly remediation?: string;
+  readonly details?: unknown;
+  readonly retryAfterSeconds?: number;
 
-  constructor(message: string, statusCode: number, code: string, remediation?: string) {
+  constructor(
+    message: string,
+    statusCode: number,
+    code: string,
+    remediation?: string,
+    options?: { details?: unknown; retryAfterSeconds?: number }
+  ) {
     super(message);
     this.name = 'TaskyyApiError';
     this.statusCode = statusCode;
     this.code = code;
     this.remediation = remediation;
+    this.details = options?.details;
+    this.retryAfterSeconds = options?.retryAfterSeconds;
   }
 }
 
@@ -77,10 +93,32 @@ const REMEDIATION_BY_CODE: Record<string, string> = {
     'Taskyy MCP rate limit reached. Wait briefly before retrying.',
 };
 
-function getRemediation(code: string, statusCode: number): string | undefined {
+function getRemediation(code: string, statusCode: number, retryAfterSeconds?: number): string | undefined {
+  if ((code === 'RATE_LIMITED' || statusCode === 429) && typeof retryAfterSeconds === 'number' && retryAfterSeconds > 0) {
+    return `Taskyy MCP rate limit reached. Wait ${retryAfterSeconds}s (Retry-After) before retrying.`;
+  }
   if (REMEDIATION_BY_CODE[code]) return REMEDIATION_BY_CODE[code];
   if (statusCode === 401) return REMEDIATION_BY_CODE.UNAUTHORIZED;
   if (statusCode === 429) return REMEDIATION_BY_CODE.RATE_LIMITED;
+  return undefined;
+}
+
+function parseRetryAfterSeconds(response: Response, parsed?: Record<string, unknown>): number | undefined {
+  const headerVal = response.headers.get('retry-after');
+  if (headerVal) {
+    const asNumber = Number.parseInt(headerVal.trim(), 10);
+    if (Number.isFinite(asNumber) && asNumber > 0) return asNumber;
+  }
+  const errorObj = (parsed?.error && typeof parsed.error === 'object'
+    ? parsed.error
+    : {}) as Record<string, unknown>;
+  const detailsObj = (errorObj.details && typeof errorObj.details === 'object'
+    ? errorObj.details
+    : parsed?.details && typeof parsed.details === 'object'
+      ? parsed.details
+      : {}) as Record<string, unknown>;
+  const candidate = Number(detailsObj.retryAfterSeconds ?? parsed?.retryAfterSeconds);
+  if (Number.isFinite(candidate) && candidate > 0) return Math.ceil(candidate);
   return undefined;
 }
 
@@ -188,7 +226,15 @@ export class TaskyyClient {
             errorObj.message || parsed.message || `Taskyy API request failed with HTTP ${response.status}.`
           );
           const safeMessage = redactSecrets(rawMessage, [this.apiKey]);
-          throw new TaskyyApiError(safeMessage, response.status, code, getRemediation(code, response.status));
+          const details = errorObj.details !== undefined ? errorObj.details : parsed.details;
+          const retryAfterSeconds = parseRetryAfterSeconds(response, parsed);
+          throw new TaskyyApiError(
+            safeMessage,
+            response.status,
+            code,
+            getRemediation(code, response.status, retryAfterSeconds),
+            { details, retryAfterSeconds }
+          );
         }
 
         return parsed as T;
@@ -229,6 +275,8 @@ export class TaskyyClient {
       },
       grantedScopes: Array.isArray(data.grantedScopes) ? data.grantedScopes : [],
       keyPrefix: String(data.keyPrefix || ''),
+      ...(data.requestFormat ? { requestFormat: data.requestFormat } : {}),
+      ...(data.rateLimits ? { rateLimits: data.rateLimits } : {}),
     };
   }
 
@@ -237,18 +285,20 @@ export class TaskyyClient {
       method: 'POST',
       body: {
         toolName: canonicalToolName,
+        arguments: args,
         args,
       },
       retryOnTransient: false,
     });
 
     if (data.ok === false) {
-      const code = String(data.error?.code || 'TOOL_ERROR');
+      const code = String(data.error?.code || data.code || 'TOOL_ERROR');
       const message = redactSecrets(
-        String(data.error?.message || `Tool ${canonicalToolName} failed.`),
+        String(data.error?.message || data.message || `Tool ${canonicalToolName} failed.`),
         [this.apiKey]
       );
-      throw new TaskyyApiError(message, 400, code, getRemediation(code, 400));
+      const details = data.error?.details !== undefined ? data.error.details : data.details;
+      throw new TaskyyApiError(message, 400, code, getRemediation(code, 400), { details });
     }
 
     return data.result;

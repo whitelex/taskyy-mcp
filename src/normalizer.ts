@@ -50,7 +50,7 @@ export function classifyToolGroup(canonicalName: string): ToolGroup {
   if (name.startsWith('website.')) return 'website';
   if (name.startsWith('property_manager.')) return 'property';
   if (name.startsWith('lead_market.')) return 'market';
-  if (name.startsWith('expense.')) return 'expenses';
+  if (name.startsWith('expense.') || name.startsWith('expense_account.')) return 'expenses';
   if (name.startsWith('invoice.') || name.startsWith('charge.')) return 'invoices';
   if (name.startsWith('mailbox.')) return 'mailbox';
   if (
